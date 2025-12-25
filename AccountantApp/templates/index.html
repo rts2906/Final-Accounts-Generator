@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Accountant Bot - Ratul</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background-color: #f4f7f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        .card { border: none; border-radius: 12px; transition: 0.3s; }
+        .card:hover { box-shadow: 0 8px 16px rgba(0,0,0,0.1); }
+        .dr-text { color: #d63384; font-weight: bold; } /* Pink for Dr */
+        .cr-text { color: #198754; font-weight: bold; } /* Green for Cr */
+        .header-gradient { background: linear-gradient(90deg, #4b6cb7 0%, #182848 100%); color: white; border-radius: 12px 12px 0 0; }
+        .total-box { border-radius: 8px; font-size: 1.2rem; }
+    </style>
+</head>
+<body>
+
+<div class="container py-5">
+    <h1 class="text-center mb-5">🤖 The Final Accounts by Ratul</h1>
+
+    <div class="row">
+        <div class="col-lg-5">
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header header-gradient fw-bold">1. Input Trial Balance</div>
+                <div class="card-body">
+                    <table class="table table-hover" id="tb-table">
+                        <thead>
+                            <tr class="small text-muted">
+                                <th>Item Name</th>
+                                <th>Dr Amount</th>
+                                <th>Cr Amount</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            </tbody>
+                    </table>
+                    <button class="btn btn-outline-primary btn-sm w-100" onclick="addTbRow()">+ Add Line Item</button>
+                    <div class="mt-3 text-end fw-bold">
+                        Difference: <span id="tb-diff">0.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header bg-warning text-dark fw-bold">2. Adjustments</div>
+                <div class="card-body">
+                    <div id="adj-container"></div>
+                    <button class="btn btn-outline-warning btn-sm w-100 mt-2 text-dark" onclick="addAdjRow()">+ Add Adjustment</button>
+                </div>
+            </div>
+
+            <button class="btn btn-success btn-lg w-100 shadow" onclick="generateReport()">GENERATE FINAL ACCOUNTS</button>
+            <div id="error-msg" class="alert alert-danger mt-3 d-none"></div>
+        </div>
+
+        <div class="col-lg-7">
+            
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header fw-bold bg-white border-bottom">Trading Account</div>
+                <div class="card-body p-0">
+                    <div class="row m-0">
+                        <div class="col-6 border-end p-3"><h6 class="text-center text-muted small">Debit</h6><div id="trading-dr"></div></div>
+                        <div class="col-6 p-3"><h6 class="text-center text-muted small">Credit</h6><div id="trading-cr"></div></div>
+                    </div>
+                    <div class="p-2 text-center bg-light fw-bold border-top" id="gp-result"></div>
+                </div>
+            </div>
+
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header fw-bold bg-white border-bottom">Profit & Loss Account</div>
+                <div class="card-body p-0">
+                    <div class="row m-0">
+                        <div class="col-6 border-end p-3"><h6 class="text-center text-muted small">Debit</h6><div id="pnl-dr"></div></div>
+                        <div class="col-6 p-3"><h6 class="text-center text-muted small">Credit</h6><div id="pnl-cr"></div></div>
+                    </div>
+                    <div class="p-2 text-center bg-light fw-bold border-top" id="np-result"></div>
+                </div>
+            </div>
+
+            <div class="card mb-4 shadow-sm">
+                <div class="card-header fw-bold bg-white border-bottom">Balance Sheet</div>
+                <div class="card-body p-0">
+                    <div class="row m-0">
+                        <div class="col-6 border-end p-3"><h6 class="text-center text-muted small">Liabilities</h6><div id="bs-liabilities"></div></div>
+                        <div class="col-6 p-3"><h6 class="text-center text-muted small">Assets</h6><div id="bs-assets"></div></div>
+                    </div>
+                    <div id="bs-total-box" class="p-3 text-center fw-bold total-box text-white bg-secondary">
+                        Balance Sheet Total: <span id="bs-total-val">0.00</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card border-info shadow-sm">
+                <div class="card-header bg-info text-white fw-bold">📊 Smart Analyst Report (Investor View)</div>
+                <div class="card-body">
+                    <ul id="analysis-list" class="list-group list-group-flush">
+                        <li class="list-group-item text-muted">Awaiting data to analyze...</li>
+                    </ul>
+                </div>
+            </div>
+
+        </div>
+    </div>
+</div>
+
+<script>
+    // 1. Initial Rows
+    window.onload = () => { 
+        for(let i=0; i<4; i++) addTbRow(); 
+        addAdjRow();
+    };
+
+    function addTbRow() {
+        const table = document.getElementById('tb-table').getElementsByTagName('tbody')[0];
+        const row = table.insertRow();
+        row.innerHTML = `
+            <td><input type="text" class="form-control form-control-sm item-name" placeholder="Item Name"></td>
+            <td><input type="number" class="form-control form-control-sm item-dr" value="0" oninput="checkBalance()"></td>
+            <td><input type="number" class="form-control form-control-sm item-cr" value="0" oninput="checkBalance()"></td>
+            <td><button class="btn btn-sm text-danger" onclick="this.closest('tr').remove(); checkBalance()">×</button></td>
+        `;
+    }
+
+    function checkBalance() {
+        let dr = 0, cr = 0;
+        document.querySelectorAll('.item-dr').forEach(i => dr += Number(i.value));
+        document.querySelectorAll('.item-cr').forEach(i => cr += Number(i.value));
+        const diff = dr - cr;
+        const diffSpan = document.getElementById('tb-diff');
+        diffSpan.innerText = diff.toFixed(2);
+        diffSpan.className = Math.abs(diff) < 0.1 ? "text-success" : "text-danger";
+    }
+
+    function addAdjRow() {
+        const div = document.createElement('div');
+        div.className = "input-group mb-2 shadow-sm";
+        div.innerHTML = `
+            <select class="form-select form-select-sm adj-type">
+                <option value="closing_stock">Closing Stock</option>
+                <option value="depreciation">Depreciation</option>
+                <option value="outstanding">Outstanding Exp</option>
+                <option value="prepaid">Prepaid Exp</option>
+            </select>
+            <input type="text" class="form-control form-control-sm adj-target" placeholder="Which item?">
+            <input type="number" class="form-control form-control-sm adj-amt" placeholder="Amount">
+            <button class="btn btn-sm btn-outline-danger" onclick="this.parentElement.remove()">×</button>
+        `;
+        document.getElementById('adj-container').appendChild(div);
+    }
+
+    async function generateReport() {
+        const ledger = Array.from(document.querySelectorAll('#tb-table tbody tr')).map(row => ({
+            item: row.querySelector('.item-name').value,
+            dr: Number(row.querySelector('.item-dr').value),
+            cr: Number(row.querySelector('.item-cr').value)
+        }));
+
+        const adjustments = Array.from(document.querySelectorAll('#adj-container .input-group')).map(group => ({
+            type: group.querySelector('.adj-type').value,
+            target_name: group.querySelector('.adj-target').value,
+            amount: group.querySelector('.adj-amt').value
+        }));
+
+        const response = await fetch('/api/calculate', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ ledger, adjustments })
+        });
+
+        const data = await response.json();
+        
+        const errorDiv = document.getElementById('error-msg');
+        if (data.error) {
+            errorDiv.innerText = data.error;
+            errorDiv.classList.remove('d-none');
+            return;
+        }
+        errorDiv.classList.add('d-none');
+
+        // Helper to fill the lists
+        const fillList = (id, items) => {
+            const el = document.getElementById(id);
+            el.innerHTML = Object.entries(items).map(([name, val]) => 
+                `<div class="d-flex justify-content-between small border-bottom py-1">
+                    <span class="text-capitalize">${name}</span>
+                    <span class="fw-bold">${val.toLocaleString()}</span>
+                </div>`
+            ).join('');
+        };
+
+        fillList('trading-dr', data.trading_account.dr);
+        fillList('trading-cr', data.trading_account.cr);
+        document.getElementById('gp-result').innerText = `Gross Profit: ${data.trading_account.gp.toLocaleString()}`;
+
+        fillList('pnl-dr', data.pnl_account.dr);
+        fillList('pnl-cr', data.pnl_account.cr);
+        document.getElementById('np-result').innerText = `Net Profit: ${data.pnl_account.np.toLocaleString()}`;
+
+        fillList('bs-assets', data.balance_sheet.assets);
+        fillList('bs-liabilities', data.balance_sheet.liabilities);
+        
+        document.getElementById('bs-total-val').innerText = data.totals.assets.toLocaleString();
+        document.getElementById('bs-total-box').className = data.is_balanced ? 
+            "p-3 text-center fw-bold total-box text-white bg-success" : 
+            "p-3 text-center fw-bold total-box text-white bg-danger";
+
+        // Display Analysis
+        const analysisList = document.getElementById('analysis-list');
+        analysisList.innerHTML = data.analysis.map(msg => `<li class="list-group-item small">${msg}</li>`).join('');
+    }
+</script>
+
+</body>
+</html>
